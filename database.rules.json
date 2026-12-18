@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "skillzup": {
+      "studentData": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      },
+      "announcements": { ".read": true, ".write": "auth != null" },
+      "live": { ".read": true, ".write": "auth != null" }
+    }
+  }
+}
