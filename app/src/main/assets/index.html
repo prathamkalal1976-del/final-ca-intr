@@ -3279,7 +3279,7 @@ MP3 / audio pe screen band karne par bhi play chalu rahega.</div>
     window.__pxIsAdmin=false;
     $('pxlecbtn').style.display='none';
     if(!u)return;
-    R('admins/'+u.uid).once('value').then(function(s){var app=!!(window.PrathamGoogle||window.PrathamLock||window.PrathamBio)||/; wv\)/.test(navigator.userAgent);window.__pxIsAdmin=(s.val()===true)&&!app}).catch(function(){});
+    R('admins/'+u.uid).once('value').then(function(s){window.__pxIsAdmin=(s.val()===true)}).catch(function(){});
   }
   var tries=0,iv=setInterval(function(){
     tries++;
