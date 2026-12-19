@@ -3483,9 +3483,23 @@ MP3 / audio pe screen band karne par bhi play chalu rahega.</div>
     try{localStorage.removeItem('px_profile');localStorage.removeItem('px_g');localStorage.removeItem('px_gskip')}catch(e){}
     A.signOut().then(function(){try{PrathamGoogle.signOut()}catch(e){}location.reload()});
   };
+  /* v64 fix: Google/manual login ke baad hub ka purana naam+email page (skillzup_current) bhi bhar do */
+  function syncHub(){
+    try{
+      var p=pxProfile();if(!p||!p.email)return;
+      var cur=null;try{cur=JSON.parse(localStorage.getItem('skillzup_current')||'null')}catch(e){}
+      if(cur&&cur.email===p.email)return;
+      var n=p.name||p.email.split('@')[0],e=p.email.toLowerCase();
+      localStorage.setItem('skillzup_current',JSON.stringify({name:n,email:e}));
+      var us=[];try{us=JSON.parse(localStorage.getItem('skillzup_users')||'[]')}catch(x){}
+      if(!us.some(function(x){return x.email===e})){us.unshift({name:n,email:e});localStorage.setItem('skillzup_users',JSON.stringify(us))}
+      try{localStorage.setItem('streakz_user',n)}catch(x){}
+      location.reload();
+    }catch(e){}
+  }
   var first=true;
   A.onAuthStateChanged(function(u){
-    if(pxProfile()){hide();return}
+    if(pxProfile()){syncHub();hide();return}
     if(!first)return;first=false;
     var wasG=false,skipped=false;
     try{wasG=localStorage.getItem('px_g')==='1';skipped=!!localStorage.getItem('px_gskip')}catch(e){}
