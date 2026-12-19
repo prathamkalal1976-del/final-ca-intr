@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.parseColor("#080A1C"));
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#080A1C"));
+        Ota.guard(this);          // pichhla OTA page fail hua ho to bundled page par wapas
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
@@ -80,6 +81,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new NotifyBridge(this), "PrathamNotify");
         gbridge = new GoogleBridge(this, web);
         web.addJavascriptInterface(gbridge, "PrathamGoogle");
+        web.addJavascriptInterface(new VideoFixBridge(this, web), "PrathamVideoFix");
         Reminders.scheduleNext(this);   // har launch par timetable alarm dobara pakka karo
         Reminders.scheduleExam(this);  // exam countdown daily alarm   // phone notifications   // Fingerprint / Face (BiometricPrompt)
 
@@ -90,7 +92,53 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return loader.shouldInterceptRequest(r.getUrl());
+                android.net.Uri u = r.getUrl();
+                if (u != null && "/assets/index.html".equals(u.getPath())) {
+                    java.io.InputStream oi = Ota.open(MainActivity.this, "index.html");
+                    if (oi != null) return new WebResourceResponse("text/html", "UTF-8", oi);
+                }
+                if (u != null && "/fixed-video".equals(u.getPath())) {
+                    String id = u.getQueryParameter("id");
+                    java.io.File f = VideoFixBridge.getFixedFile(id);
+                    if (f != null && f.exists()) {
+                        try {
+                            return new WebResourceResponse(
+                                "video/mp4", "UTF-8",
+                                new java.io.FileInputStream(f));
+                        } catch (Exception e) { /* fall through */ }
+                    }
+                }
+                if (u != null && "/enc-video".equals(u.getPath()) && PxCrypt.src != null) {
+                    try {
+                        long total = PxCrypt.plainSize();
+                        long start = 0, end = total - 1; boolean part = false;
+                        String rg = r.getRequestHeaders().get("Range");
+                        if (rg != null && rg.startsWith("bytes=")) {
+                            String[] pr = rg.substring(6).split("-", 2);
+                            if (!pr[0].isEmpty()) start = Long.parseLong(pr[0]);
+                            if (pr.length > 1 && !pr[1].isEmpty()) end = Math.min(end, Long.parseLong(pr[1]));
+                            part = true;
+                        }
+                        if (start >= total) start = 0;
+                        java.io.InputStream in = PxCrypt.open(start);
+                        final long want = end - start + 1;
+                        java.io.InputStream lim = new java.io.FilterInputStream(in) {
+                            long left = want;
+                            @Override public int read() throws java.io.IOException { if (left <= 0) return -1; int b = super.read(); if (b >= 0) left--; return b; }
+                            @Override public int read(byte[] b, int o, int l) throws java.io.IOException {
+                                if (left <= 0) return -1;
+                                int n = super.read(b, o, (int) Math.min(l, left)); if (n > 0) left -= n; return n;
+                            }
+                        };
+                        java.util.Map<String, String> h = new java.util.HashMap<>();
+                        h.put("Accept-Ranges", "bytes");
+                        h.put("Content-Length", String.valueOf(want));
+                        h.put("Access-Control-Allow-Origin", "*");
+                        if (part) h.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                        return new WebResourceResponse("video/mp4", null, part ? 206 : 200, part ? "Partial Content" : "OK", h, lim);
+                    } catch (Exception e) { /* fall through */ }
+                }
+                return loader.shouldInterceptRequest(u);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return handleUrl(r.getUrl());
@@ -100,7 +148,8 @@ public class MainActivity extends Activity {
                 super.onPageFinished(v, url);
                 if (bioJs == null) {
                     try {
-                        java.io.InputStream in = getAssets().open("px-biolock.js");
+                        java.io.InputStream in = Ota.open(MainActivity.this, "px-biolock.js");
+                        if (in == null) in = getAssets().open("px-biolock.js");
                         java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                         byte[] buf = new byte[8192]; int n;
                         while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
@@ -109,6 +158,7 @@ public class MainActivity extends Activity {
                     } catch (Exception e) { bioJs = ""; }
                 }
                 if (!bioJs.isEmpty()) v.evaluateJavascript(bioJs, null);
+                v.postDelayed(() -> Ota.markOk(MainActivity.this), 6000);   // page 6s chala = OTA theek hai
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -162,6 +212,7 @@ public class MainActivity extends Activity {
             @Override public void onHideCustomView() { exitFull(); }
         });
 
+        Ota.check(this);          // background me GitHub se naya index.html (agle launch par lagega)
         if (b == null) web.loadUrl(startUrl(getIntent()));
         else web.restoreState(b);
 
@@ -227,6 +278,13 @@ public class MainActivity extends Activity {
         if (gbridge != null && gbridge.onActivityResult(req, res, data)) return;
         if (bio != null && bio.onActivityResult(req, res)) return;
         if (req == REQ_FILE && fileCb != null) {
+            if (res == RESULT_OK && data != null) {
+                Uri u = data.getData();
+                if (u == null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    u = data.getClipData().getItemAt(0).getUri();
+                }
+                if (u != null) { VideoFixBridge.lastPickedUri = u; PxCrypt.src = PxCrypt.isPxl(this, u) ? new PxCrypt.UriSource(this, u) : null; }
+            }
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCb = null;
         } else super.onActivityResult(req, res, data);

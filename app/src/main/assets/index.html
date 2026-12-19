@@ -2528,6 +2528,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         </div>
         <button style="padding:8px 12px;border-radius:8px;border:1px solid #2A3344;background:#161D2A;color:#E9EEF6;font-size:12px;cursor:pointer" id="px-change-pwd">Change</button>
       </div>
+      <button class="btn-pwd" id="px-adm2-open" style="width:100%;margin-top:14px;padding:13px;border-radius:12px;border:0;font-weight:700">Students / Lectures / Key manage</button>
       <button class="btn-out" id="px-admin-logout">Logout</button>
       <button class="btn-close" id="px-admin-close2" style="width:100%;margin-top:8px">Band karo</button>
     </div>
@@ -2538,7 +2539,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function(){
   'use strict';
   // ===== Config =====
-  var DEFAULT_PWD = "PrathamX@Admin2026";          // pehli baar ka default password
+  var DEFAULT_PWD = null;   // v64: hardcoded password hata diya. Admin = Firebase skillzup/admins/<uid> = true
   var RP_ID = location.hostname || "localhost";
   var RP_NAME = "PrathamX Admin";
   var STORAGE_PWD = "px_admin_pwd_v1";
@@ -2576,6 +2577,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     return localStorage.getItem(STORAGE_PWD);
   }
   async function ensureDefaultPwd(){
+    if(!DEFAULT_PWD) return;
     if(!getStoredPwdHash()){
       var h = await sha256(DEFAULT_PWD);
       localStorage.setItem(STORAGE_PWD, h);
@@ -2597,13 +2599,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
   // ===== UI =====
   function showOverlay(){
+    if(!window.__pxIsAdmin) return;          // admin nahi hai -> kuch bhi nahi dikhega
     var ov = $("px-admin-overlay");
     if(ov) ov.classList.add("on");
-    if(hasSession()){
-      showPanel();
-    } else {
-      showLogin();
-    }
+    showPanel();
   }
   function hideOverlay(){
     var ov = $("px-admin-overlay");
@@ -2959,7 +2958,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #lpbar{display:flex;align-items:center;gap:8px;padding:10px;background:#111;color:#fff;font:14px system-ui,sans-serif}
 #lpbar button{background:#2b2b40;color:#fff;border:0;border-radius:10px;padding:8px 10px;font:600 13px system-ui,sans-serif}
 #lpbar .title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-#lpvideo{flex:1;width:100%;min-height:0;background:#000}
+#lpwm,#lpwm2{position:absolute;z-index:5;pointer-events:none;color:#fff;font:600 13px system-ui,sans-serif;text-shadow:0 0 3px #000;white-space:nowrap;transition:all 1.2s ease}#lpwm{opacity:.38;top:20%;left:10%}#lpwm2{opacity:.16;bottom:70px;right:10px;font-size:11px}#lpvideo{flex:1;width:100%;min-height:0;background:#000}
 #lpctl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px;background:#111}
 #lpctl button{background:#4B47C9;color:#fff;border:0;border-radius:10px;padding:10px 12px;font:600 14px system-ui,sans-serif}
 #lpctl button.sp{background:#2b2b40}
@@ -2970,14 +2969,16 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #lpopen input[type=file]{width:100%;margin:12px 0}
 #lpopen .note{font-size:12px;opacity:.75}
 </style>
+<style id="px-hide-lecture-btns">#ytbtn,#lpbtn{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
 <button id="lpbtn" onclick="lpPick()">&#127916; My lecture</button>
-<input id="lpfile" type="file" accept="video/mp4,video/*" style="display:none">
+<input id="lpfile" type="file" accept="video/*,audio/*,*/*" style="display:none">
 <div id="lpwrap">
   <div id="lpbar">
     <button onclick="lpClose()">&#10005;</button>
     <div class="title" id="lptitle">Lecture</div>
   </div>
-  <video id="lpvideo" playsinline controls></video>
+  <video id="lpvideo" playsinline controls controlsList="nodownload nofullscreen noremoteplayback" disablePictureInPicture disableRemotePlayback oncontextmenu="return false"></video>
+  <div id="lpwm"></div><div id="lpwm2"></div>
   <div id="lpctl">
     <button onclick="lpSkip(-10)">&#171; 10s</button>
     <button id="lpplay" onclick="lpToggle()">Play</button>
@@ -2987,88 +2988,509 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <button class="sp" data-s="1.5" onclick="lpSpeed(1.5)">1.5x</button>
     <button class="sp" data-s="2" onclick="lpSpeed(2)">2x</button>
     <button onclick="lpFull()">Full</button>
+    <button id="lpfix" onclick="lpDoFix()" style="display:none;background:#c8372d;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-weight:700">🔧 Duration Fix</button>
   </div>
+  <div id="lpfixnote" style="display:none;padding:8px 12px;font-size:12px;color:#f0b24b;background:#1a1a2e;text-align:center"></div>
 </div>
 <div id="lpopen"><div class="box">
-  <b>Apni mp4 chuno</b>
-  <div class="note">Sirf aapki apni recorded video file chalegi.</div>
-  <input type="file" id="lpfile2" accept="video/mp4,video/*">
+  <b>Koi bhi lecture file / stream</b>
+  <div class="note">MP4, MKV, WebM, MP3, audio, <b>m3u8</b> — sab chalega.<br>
+Agar phone pe <b>5 second</b> dikhe lekin original lamba hai to player me <b>🔧 Duration Fix</b> dabao — full length aa jayegi.<br>
+MP3 / audio pe screen band karne par bhi play chalu rahega.</div>
+  <input type="file" id="lpfile2" accept="video/*,audio/*,*/*,.m3u8,application/vnd.apple.mpegurl,application/x-mpegURL">
+  <div style="margin:12px 0 6px;font-size:13px;color:#aab;text-align:center">— ya m3u8 / HLS link paste karo —</div>
+  <input type="url" id="lpm3u8" placeholder="https://.../playlist.m3u8" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#eee;margin-bottom:8px;font:14px system-ui">
+  <button onclick="lpPlayM3u8()" style="width:100%;padding:10px;border:0;border-radius:12px;background:#4B47C9;color:#fff;font-weight:700;margin-bottom:8px">▶ m3u8 Play</button>
   <button onclick="lpCloseOpen()" style="width:100%;padding:10px;border:0;border-radius:12px;background:#e5e5ef">Band karo</button>
 </div></div>
 <script id="prx-lp-js">
 (function(){
-  var v=null, key='', url='';
+  var v=null, key='', url='', lastFile=null, fixing=false;
   function vid(){ return document.getElementById('lpvideo'); }
   function save(){ try{ if(key && v) localStorage.setItem('lp:'+key, String(v.currentTime)); }catch(e){} }
   function load(){ try{ return parseFloat(localStorage.getItem('lp:'+key)||'0')||0; }catch(e){ return 0; } }
+  function fmtDur(sec){
+    sec=Math.max(0,Math.floor(sec||0));
+    var h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+    if(h) return h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+    return m+':'+String(s).padStart(2,'0');
+  }
+  function showFix(show, msg){
+    var b=document.getElementById('lpfix');
+    var n=document.getElementById('lpfixnote');
+    if(b) b.style.display=show?'inline-block':'none';
+    if(n){ n.style.display=show?'block':'none'; if(msg) n.textContent=msg; }
+  }
+  function bindVideo(){
+    v=vid();
+    v.onloadedmetadata=function(){
+      var d=v.duration||0;
+      var t=load();
+      if(t>0 && t<d-3) v.currentTime=t;
+      // Galat duration detect: file badi / normal size lekin duration bohot chhoti (5s wali problem)
+      var size = lastFile ? lastFile.size : 0;
+      var big = size > 500*1024; // 500KB se upar
+      var shortDur = d > 0 && d < 25;
+      if(big && shortDur){
+        showFix(true, '⚠ Sirf '+fmtDur(d)+' dikh raha hai lekin file badi hai. 🔧 Duration Fix dabao — original lamba lecture aa jayega.');
+      } else if(!d || d < 1){
+        showFix(true, 'Duration nahi mili. Agar play nahi ho raha / galat length hai to 🔧 Duration Fix try karo.');
+      } else {
+        showFix(false);
+      }
+    };
+    v.ontimeupdate=function(){ save(); };
+    v.onplay=function(){
+      document.getElementById('lpplay').textContent='Pause';
+      // Audio / koi bhi media – screen off par bhi chalu rakhne ke liye
+      try{ if(window.PrathamVideoFix&&PrathamVideoFix.keepPlaying) PrathamVideoFix.keepPlaying(true); }catch(x){}
+    };
+    v.onpause=function(){
+      document.getElementById('lpplay').textContent='Play';
+      try{ if(window.PrathamVideoFix&&PrathamVideoFix.keepPlaying) PrathamVideoFix.keepPlaying(false); }catch(x){}
+    };
+    v.onended=function(){
+      try{ if(window.PrathamVideoFix&&PrathamVideoFix.keepPlaying) PrathamVideoFix.keepPlaying(false); }catch(x){}
+    };
+  }
   window.lpPick=function(){ document.getElementById('lpopen').classList.add('open'); };
   window.lpCloseOpen=function(){ document.getElementById('lpopen').classList.remove('open'); };
+  /* ---- watermark ---- */
+  var wmT=null;
+  function wmText(){
+    try{ var p=window.pxProfile&&pxProfile(); if(p) return (p.name||p.email||'student')+' \u00b7 '+p.uid.slice(0,6); }catch(e){}
+    return 'PrathamX';
+  }
+  function wmStart(){
+    var a=document.getElementById('lpwm'), b=document.getElementById('lpwm2'), t=wmText();
+    a.textContent=t; b.textContent=t;
+    function mv(){ a.style.top=(8+Math.random()*60)+'%'; a.style.left=(2+Math.random()*55)+'%'; }
+    mv(); clearInterval(wmT); wmT=setInterval(mv,7000);
+  }
+  function wmStop(){ clearInterval(wmT); wmT=null; }
+  window.__pxWmStop=wmStop;
+  /* ---- access gate: login + ek device + key ---- */
+  function gate(cb,plain){
+    if(!window.PrathamVideoFix||!PrathamVideoFix.getDeviceId){ alert('Encrypted lecture sirf PrathamX app me chalti hai.'); return; }
+    var u=null; try{ u=firebase.auth().currentUser; }catch(e){}
+    if(!u||!(window.pxProfile&&pxProfile())){ if(window.pxLogin) pxLogin(function(){ gate(cb,plain); }); else alert('Pehle login karo.'); return; }
+    var dev=PrathamVideoFix.getDeviceId(), db=firebase.database();
+    db.ref('skillzup/devices/'+u.uid).once('value').then(function(sn){
+      if(sn.exists()){
+        if(sn.val()!==dev) throw new Error('Ye account dusre phone par registered hai. Phone badalna ho to admin se device reset karwao.');
+        return;
+      }
+      return db.ref('skillzup/devices/'+u.uid).set(dev);
+    }).then(function(){
+      return plain ? db.ref('skillzup/lectures').once('value') : db.ref('skillzup/lectureKey').once('value');
+    }).then(function(k){
+      if(plain){ cb(); return; }
+      if(!k.exists()||!k.val()) throw new Error('Lecture key set nahi hai.');
+      PrathamVideoFix.setKey(String(k.val()));
+      cb();
+    }).catch(function(err){
+      var m=String(err&&err.message||err);
+      if(/permission/i.test(m)){ m='Aapka access active nahi hai. Request admin ko bhej di gayi hai — approve hone ke baad dobara try karo.'; try{ window.__pxRequestAccess(); }catch(x){} }
+      alert(m);
+    });
+  }
+  
+  /* ---- HLS / m3u8 support ---- */
+  var hlsInst=null;
+  function destroyHls(){
+    try{ if(hlsInst){ hlsInst.destroy(); hlsInst=null; } }catch(x){}
+  }
+  function loadHlsJs(cb){
+    if(window.Hls){ cb(); return; }
+    var s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js';
+    s.onload=function(){ cb(); };
+    s.onerror=function(){ alert('hls.js load nahi hua. Internet check karo.'); };
+    document.head.appendChild(s);
+  }
+  function playHlsUrl(src, title){
+    destroyHls();
+    if(url && url.indexOf('blob:')===0) try{ URL.revokeObjectURL(url); }catch(x){}
+    lastFile=null;
+    url=src;
+    key='hls|'+src;
+    document.getElementById('lptitle').textContent=title||'HLS Stream';
+    document.getElementById('lpwrap').classList.add('open');
+    try{ PrathamVideoFix.setSecure(true); }catch(x){}
+    bindVideo();
+    v=vid();
+    lpSpeed(1);
+    function attach(){
+      if(window.Hls && Hls.isSupported()){
+        hlsInst=new Hls({ enableWorker:true, lowLatencyMode:false });
+        hlsInst.loadSource(src);
+        hlsInst.attachMedia(v);
+        hlsInst.on(Hls.Events.MANIFEST_PARSED, function(){
+          try{ v.play(); }catch(e){}
+          showFix(false);
+        });
+        hlsInst.on(Hls.Events.ERROR, function(ev, data){
+          if(data && data.fatal){
+            showFix(true, '❌ m3u8 error: '+(data.type||'')+' '+(data.details||''));
+          }
+        });
+      } else if(v.canPlayType('application/vnd.apple.mpegurl')){
+        // Safari / some Android native HLS
+        v.src=src;
+        v.load();
+        try{ v.play(); }catch(e){}
+      } else {
+        alert('Is device pe HLS/m3u8 support nahi mila.');
+      }
+    }
+    loadHlsJs(attach);
+  }
+  window.lpPlayM3u8=function(){
+    var inp=document.getElementById('lpm3u8');
+    var u=(inp && inp.value || '').trim();
+    if(!u){ alert('Pehle m3u8 link paste karo'); return; }
+    if(!/^https?:\/\//i.test(u)){ alert('Link http/https se start hona chahiye'); return; }
+    lpCloseOpen();
+    playHlsUrl(u, u.split('/').pop()||'Stream');
+  };
   document.getElementById('lpfile2').addEventListener('change',function(e){
     var f=e.target.files && e.target.files[0]; if(!f) return;
-    lpCloseOpen();
-    if(url) URL.revokeObjectURL(url);
-    url=URL.createObjectURL(f);
-    key=f.name+'|'+f.size;
-    v=vid(); v.src=url;
-    document.getElementById('lptitle').textContent=f.name;
-    document.getElementById('lpwrap').classList.add('open');
-    v.onloadedmetadata=function(){ var t=load(); if(t>0 && t<v.duration-3) v.currentTime=t; };
-    v.ontimeupdate=function(){ save(); };
-    v.onplay=function(){ document.getElementById('lpplay').textContent='Pause'; };
-    v.onpause=function(){ document.getElementById('lpplay').textContent='Play'; };
-    lpSpeed(1);
     e.target.value='';
+    lpCloseOpen();
+    var isPxl=/\.pxl$/i.test(f.name);
+    var isM3u8=/\.m3u8$/i.test(f.name) || (f.type && (f.type.indexOf('mpegurl')>=0 || f.type==='application/vnd.apple.mpegurl'));
+    function start(){
+      destroyHls();
+      if(url) try{ URL.revokeObjectURL(url); }catch(x){}
+      lastFile=f;
+      if(isM3u8){
+        // Local m3u8: blob URL – segments relative hon to fail ho sakta hai; fir bhi try
+        var blobUrl=URL.createObjectURL(f);
+        playHlsUrl(blobUrl, f.name);
+        return;
+      }
+      url=isPxl?('https://appassets.androidx.com/enc-video?t='+Date.now()):URL.createObjectURL(f);
+      key=f.name+'|'+f.size;
+      document.getElementById('lptitle').textContent=f.name.replace(/\.pxl$/i,'');
+      document.getElementById('lpwrap').classList.add('open');
+      try{ PrathamVideoFix.setSecure(true); }catch(x){}
+      if(isPxl) wmStart();
+      bindVideo();
+      v.src=url;
+      lpSpeed(1);
+    }
+    if(isPxl) gate(start); else start();
   });
+  window.lpPlayDrive=function(id,title,enc){
+    gate(function(){
+      if(url) try{ URL.revokeObjectURL(url); }catch(x){}
+      if(!PrathamVideoFix.playDriveMode(id,!!enc)){ alert('Lecture ID galat hai.'); return; }
+      lastFile=null;
+      url='https://appassets.androidx.com/enc-video?t='+Date.now();
+      key='drive|'+id;
+      document.getElementById('lptitle').textContent=title||'Lecture';
+      document.getElementById('lpwrap').classList.add('open');
+      try{ PrathamVideoFix.setSecure(true); }catch(x){}
+      wmStart();
+      bindVideo();
+      v.src=url;
+      lpSpeed(1);
+    }, !enc);
+  };
   window.lpToggle=function(){ if(!v) return; v.paused ? v.play() : v.pause(); };
   window.lpSkip=function(s){ if(!v) return; v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+s)); };
   window.lpSpeed=function(s){ if(!v) return; v.playbackRate=s; document.querySelectorAll('#lpctl .sp').forEach(function(b){ b.classList.toggle('on', parseFloat(b.getAttribute('data-s'))===s); }); };
-  window.lpFull=function(){ if(!v) return; var fn=v.requestFullscreen||v.webkitRequestFullscreen; if(fn) fn.call(v); };
-  window.lpClose=function(){ save(); if(v) v.pause(); document.getElementById('lpwrap').classList.remove('open'); };
+  window.lpFull=function(){ var w=document.getElementById('lpwrap'); var fn=w.requestFullscreen||w.webkitRequestFullscreen; if(fn) fn.call(w); };
+  window.lpClose=function(){ save(); if(v) v.pause(); destroyHls(); document.getElementById('lpwrap').classList.remove('open'); try{ window.__pxWmStop(); PrathamVideoFix.setSecure(false); if(PrathamVideoFix.keepPlaying) PrathamVideoFix.keepPlaying(false); }catch(x){} showFix(false); };
+  window.lpDoFix=function(){
+    if(fixing) return;
+    if(!window.PrathamVideoFix){
+      alert('Native fix is phone app me available hai. APK rebuild karke install karo.');
+      return;
+    }
+    if(!PrathamVideoFix.hasLastUri || !PrathamVideoFix.hasLastUri()){
+      alert('Pehle My lecture se video dubara choose karo, phir Fix dabao.');
+      return;
+    }
+    fixing=true;
+    var b=document.getElementById('lpfix');
+    if(b){ b.disabled=true; b.textContent='Fix ho raha hai…'; }
+    showFix(true, '⏳ Video fix ho rahi hai (remux). Badi file me 1–3 min lag sakte hain. App band mat karo.');
+    window.__pxVideoFixDone=function(ok, idOrErr, durMs){
+      fixing=false;
+      if(b){ b.disabled=false; b.textContent='🔧 Duration Fix'; }
+      if(!ok){
+        showFix(true, '❌ Fix fail: '+idOrErr);
+        return;
+      }
+      // Play fixed file via app intercept URL
+      var fixedUrl='https://appassets.androidx.com/fixed-video?id='+encodeURIComponent(idOrErr);
+      if(url) try{ URL.revokeObjectURL(url); }catch(x){}
+      url=fixedUrl;
+      key='fixed|'+idOrErr;
+      bindVideo();
+      v.src=fixedUrl;
+      v.load();
+      var mins=durMs?Math.round(durMs/60000):0;
+      showFix(true, '✅ Fix ho gaya'+(mins?(' — ~'+mins+' min'):'')+'. Ab Play dabao.');
+      try{ v.play(); }catch(e){}
+    };
+    try{ PrathamVideoFix.fixLast(); }
+    catch(e){ fixing=false; if(b){ b.disabled=false; b.textContent='🔧 Duration Fix'; } alert('Fix start nahi hua: '+e); }
+  };
 })();
 </script>
-<script>
-/* ===== PrathamX v63: Native Google login (Android app me) ===== */
+<style id="px-v64-css">
+#pxlecbtn{display:none;position:fixed;left:14px;bottom:92px;z-index:9997;border:0;border-radius:999px;padding:10px 14px;background:#4B47C9;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.pxov{display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.78);align-items:flex-end;justify-content:center}
+.pxov.on{display:flex}
+.pxov .sheet{background:#0D121B;color:#E9EEF6;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px;font:14px system-ui,sans-serif}
+.pxov h3{margin:0 0 4px;color:#D8B35C;font-size:18px}
+.pxov .sub{font-size:12px;color:#8B95A8;margin-bottom:12px}
+.pxov .it{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid #1E2736}
+.pxov .it .t{flex:1;min-width:0}.pxov .it .t b{display:block;overflow:hidden;text-overflow:ellipsis}.pxov .it .t small{color:#8B95A8}
+.pxov button{border:0;border-radius:10px;padding:9px 12px;font:600 13px system-ui,sans-serif;background:#2A3344;color:#E9EEF6}
+.pxov button.pri{background:#D8B35C;color:#1A1200}.pxov button.bad{background:#7a2a2a}
+.pxov input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2A3344;background:#161D2A;color:#E9EEF6;font-size:14px;margin:5px 0}
+.pxov .tabs{display:flex;gap:6px;margin:10px 0}.pxov .tabs button.on{background:#4B47C9}
+.pxov .course{margin:14px 0 4px;color:#D8B35C;font-weight:700;font-size:13px;letter-spacing:.04em}
+.pxov .msg{font-size:12.5px;color:#E07A5F;min-height:16px;margin:6px 0}
+</style>
+<button id="pxlecbtn" onclick="pxLecOpen()">&#128218; Lectures</button>
+<div class="pxov" id="pxlec"><div class="sheet"><h3>Lectures</h3><div class="sub" id="pxlecsub"></div><div id="pxleclist"></div><button style="width:100%;margin-top:14px" onclick="document.getElementById('pxlec').classList.remove('on')">Band karo</button></div></div>
+<div class="pxov" id="pxadm2"><div class="sheet">
+  <h3>Admin Manage</h3><div class="sub">Sirf aapko dikhta hai</div>
+  <div class="tabs"><button data-t="st" class="on">Students</button><button data-t="lc">Lectures</button><button data-t="ky">Key</button></div>
+  <div class="msg" id="pxadm2msg"></div>
+  <div id="pxadm2body"></div>
+  <button style="width:100%;margin-top:14px" id="pxadm2close">Band karo</button>
+</div></div>
+<script id="px-v64-js">
 (function(){
-  if(!window.PrathamGoogle||!window.firebase)return;
+  var $=function(i){return document.getElementById(i)};
+  function R(p){return firebase.database().ref('skillzup/'+p)}
+  function me(){try{return firebase.auth().currentUser}catch(e){return null}}
+  function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+  function btn(txt,cls,fn){var b=el('button',cls,txt);b.onclick=fn;return b}
+  window.__pxIsAdmin=false;
+
+  /* ---- auth: admin flag + Lectures button ---- */
+  function onAuth(u){
+    window.__pxIsAdmin=false;
+    $('pxlecbtn').style.display='block';
+    if(!u)return;
+    R('admins/'+u.uid).once('value').then(function(s){window.__pxIsAdmin=(s.val()===true)}).catch(function(){});
+  }
+  var tries=0,iv=setInterval(function(){
+    tries++;
+    try{ if(window.firebase&&firebase.apps.length){ clearInterval(iv); firebase.auth().onAuthStateChanged(onAuth); } }catch(e){}
+    if(tries>120)clearInterval(iv);
+  },500);
+
+  /* ---- student: access request ---- */
+  window.__pxRequestAccess=function(){
+    var u=me(),p=window.pxProfile&&pxProfile(); if(!u||!p)return;
+    R('requests/'+u.uid).set({name:p.name||'',email:p.email||'',ts:Date.now()}).catch(function(){});
+  };
+
+  /* ---- student: lecture list ---- */
+  window.pxLecOpen=function(){
+    var u=me(); if(!u||!(window.pxProfile&&pxProfile())){ if(window.pxLogin)pxLogin(window.pxLecOpen); return }
+    var ov=$('pxlec'),list=$('pxleclist'),sub=$('pxlecsub');
+    list.textContent='';sub.textContent='Load ho raha hai…';ov.classList.add('on');
+    R('lectures').once('value').then(function(sn){
+      var arr=[];sn.forEach(function(c){var v=c.val();if(v&&v.id)arr.push(v)});
+      sub.textContent=arr.length?'':'Abhi koi lecture nahi hai.';
+      arr.sort(function(a,b){return (a.course||'').localeCompare(b.course||'')||(a.ts||0)-(b.ts||0)});
+      var last=null;
+      arr.forEach(function(v){
+        if((v.course||'')!==last){last=v.course||'';list.appendChild(el('div','course',last||'Lectures'))}
+        var row=el('div','it'),t=el('div','t');t.appendChild(el('b',null,v.title||'Lecture'));
+        row.appendChild(t);
+        row.appendChild(btn('▶ Play','pri',function(){ov.classList.remove('on');window.lpPlayDrive(v.id,v.title,v.enc===true)}));
+        list.appendChild(row);
+      });
+    }).catch(function(){
+      sub.textContent='Aapka access active nahi hai. Request admin ko bhej di gayi hai — approve hone ke baad dobara kholo.';
+      window.__pxRequestAccess();
+    });
+  };
+
+  /* ---- admin panel ---- */
+  var tab='st';
+  function amsg(t){$('pxadm2msg').textContent=t||''}
+  function openAdm(){
+    if(!window.__pxIsAdmin)return;
+    $('px-admin-overlay').classList.remove('on');
+    $('pxadm2').classList.add('on');
+    render();
+  }
+  function render(){
+    amsg('');
+    document.querySelectorAll('#pxadm2 .tabs button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-t')===tab)});
+    var body=$('pxadm2body');body.textContent='Load ho raha hai…';
+    if(tab==='st')renderStudents(body);else if(tab==='lc')renderLectures(body);else renderKey(body);
+  }
+  function renderStudents(body){
+    Promise.all([R('requests').once('value'),R('students').once('value'),R('allowed').once('value')]).then(function(a){
+      body.textContent='';
+      var reqs=a[0],studs=a[1],allowed=a[2].val()||{};
+      body.appendChild(el('div','course','NAYI REQUESTS'));
+      var n=0;
+      reqs.forEach(function(c){
+        var v=c.val()||{},uid=c.key;n++;
+        var row=el('div','it'),t=el('div','t');
+        t.appendChild(el('b',null,v.name||v.email||uid));t.appendChild(el('small',null,(v.email||'')+' · '+uid.slice(0,6)));
+        row.appendChild(t);
+        row.appendChild(btn('Approve','pri',function(){
+          var up={};up['allowed/'+uid]=true;up['students/'+uid]={name:v.name||'',email:v.email||''};up['requests/'+uid]=null;
+          firebase.database().ref('skillzup').update(up).then(render).catch(function(e){amsg(String(e.message||e))});
+        }));
+        row.appendChild(btn('✕','bad',function(){R('requests/'+uid).remove().then(render)}));
+        body.appendChild(row);
+      });
+      if(!n)body.appendChild(el('div','sub','Koi pending request nahi.'));
+      body.appendChild(el('div','course','ACTIVE STUDENTS'));
+      var m=0;
+      Object.keys(allowed).forEach(function(uid){
+        if(allowed[uid]!==true)return;m++;
+        var v=(studs.val()||{})[uid]||{};
+        var row=el('div','it'),t=el('div','t');
+        t.appendChild(el('b',null,v.name||v.email||uid));t.appendChild(el('small',null,(v.email||'')+' · '+uid.slice(0,6)));
+        row.appendChild(t);
+        row.appendChild(btn('Device reset','',function(){R('devices/'+uid).remove().then(function(){amsg('Device reset ho gaya.')})}));
+        row.appendChild(btn('Remove','bad',function(){if(confirm('Is student ka access band karna hai?'))R('allowed/'+uid).remove().then(render)}));
+        body.appendChild(row);
+      });
+      if(!m)body.appendChild(el('div','sub','Abhi koi active student nahi.'));
+    }).catch(function(e){body.textContent='';amsg('Error: '+(e.message||e))});
+  }
+  function renderLectures(body){
+    R('lectures').once('value').then(function(sn){
+      body.textContent='';
+      var t=el('input');t.placeholder='Lecture ka naam';
+      var c=el('input');c.placeholder='Course / Subject (jaise Audit)';
+      var l=el('input');l.placeholder='Drive link ya file ID';
+      body.appendChild(t);body.appendChild(c);body.appendChild(l);
+      var cl=el('label');cl.style.cssText='display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0';
+      var ck=document.createElement('input');ck.type='checkbox';ck.style.cssText='width:auto;margin:0';
+      cl.appendChild(ck);cl.appendChild(document.createTextNode('Ye .pxl (encrypted) file hai'));body.appendChild(cl);
+      body.appendChild(btn('+ Lecture add karo','pri',function(){
+        var m=(l.value||'').match(/[-\w]{20,}/);
+        if(!t.value.trim()||!m){amsg('Naam aur sahi Drive link/ID daalo.');return}
+        R('lectures').push({title:t.value.trim(),course:c.value.trim(),id:m[0],enc:ck.checked,ts:Date.now()}).then(render).catch(function(e){amsg(String(e.message||e))});
+      }));
+      body.appendChild(el('div','course','ADDED LECTURES'));
+      var n=0;
+      sn.forEach(function(ch){
+        var v=ch.val()||{};n++;
+        var row=el('div','it'),tx=el('div','t');
+        tx.appendChild(el('b',null,v.title||'Lecture'));tx.appendChild(el('small',null,v.course||''));
+        row.appendChild(tx);
+        row.appendChild(btn('Delete','bad',function(){if(confirm('Ye lecture hatani hai?'))R('lectures/'+ch.key).remove().then(render)}));
+        body.appendChild(row);
+      });
+      if(!n)body.appendChild(el('div','sub','Abhi koi lecture add nahi hui.'));
+    }).catch(function(e){body.textContent='';amsg('Error: '+(e.message||e))});
+  }
+  function renderKey(body){
+    R('lectureKey').once('value').then(function(sn){
+      body.textContent='';
+      body.appendChild(el('div','sub','key.txt ka 64-character text yahan daalo. Isi key se lectures encrypt hui hain. Galat key doge to saari lectures band ho jayengi.'));
+      var k=el('input');k.placeholder=sn.exists()?'Key set hai (badalne ke liye nayi daalo)':'64 hex key';
+      body.appendChild(k);
+      body.appendChild(btn('Key save karo','pri',function(){
+        var v=(k.value||'').trim().toLowerCase();
+        if(!/^[0-9a-f]{64}$/.test(v)){amsg('Key 64 hex characters ki honi chahiye.');return}
+        R('lectureKey').set(v).then(function(){k.value='';amsg('Key save ho gayi ✓')}).catch(function(e){amsg(String(e.message||e))});
+      }));
+    }).catch(function(e){body.textContent='';amsg('Error: '+(e.message||e))});
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(t&&t.id==='px-adm2-open')openAdm();
+    else if(t&&t.id==='pxadm2close')$('pxadm2').classList.remove('on');
+    else if(t&&t.parentNode&&t.parentNode.className==='tabs'&&t.getAttribute('data-t')){tab=t.getAttribute('data-t');render()}
+  });
+})();
+</script>
+<script id="px-login-v64">
+/* ===== PrathamX v64: Login = Google YA Naam+Gmail. Ek baar login -> dobara nahi poochhega ===== */
+(function(){
+  if(!window.firebase)return;
   var A;try{A=firebase.auth()}catch(e){return}
+  var hasG=!!window.PrathamGoogle;
+  try{A.setPersistence(firebase.auth.Auth.Persistence.LOCAL)}catch(e){}
   function isG(u){return !!u&&(u.providerData||[]).some(function(p){return p&&p.providerId==='google.com'})}
-  var box=null;
-  function ui(msg){
+  function saved(){try{return JSON.parse(localStorage.getItem('px_profile')||'null')}catch(e){return null}}
+  window.pxProfile=function(){
+    var u=A.currentUser;if(!u)return null;
+    if(isG(u))return {uid:u.uid,name:u.displayName||'',email:u.email||'',mode:'google'};
+    var p=saved();
+    if(p&&p.name&&p.email)return {uid:u.uid,name:p.name,email:p.email,mode:'manual'};
+    return null;
+  };
+  window.pxUser=function(){var p=pxProfile();return p&&p.mode==='google'?p:null};
+  var box=null,onDone=null;
+  function msg(t){var m=box&&box.querySelector('#pxgmsg');if(m)m.textContent=t||''}
+  function hide(){if(box)box.style.display='none';var f=onDone;onDone=null;if(f)try{f()}catch(e){}}
+  function ui(m,cb){
+    if(cb)onDone=cb;
     if(!box){
       box=document.createElement('div');
-      box.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(5,7,20,.82);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
-      box.innerHTML='<div style="max-width:340px;width:100%;background:#12163a;color:#f4efe3;border-radius:18px;padding:22px;text-align:center;box-shadow:0 10px 40px #000a">'
-       +'<div style="font-size:19px;font-weight:700;margin-bottom:8px">Google se login karo</div>'
-       +'<div style="font-size:14px;opacity:.85;line-height:1.5;margin-bottom:14px">Progress aur history naye phone par bhi wapas aayegi, aur invite points milenge.</div>'
-       +'<div id="pxgmsg" style="font-size:12px;color:#ffb4b4;min-height:16px;margin-bottom:8px"></div>'
-       +'<button id="pxgbtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#fff;color:#222;font-weight:700;font-size:15px">Continue with Google</button>'
-       +'<button id="pxgskip" style="margin-top:10px;background:none;border:0;color:#9aa;font-size:13px">Baad me</button></div>';
+      box.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(5,7,20,.85);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
+      var inp='width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #3a3f6b;background:#1b2050;color:#f4efe3;font-size:15px;margin-bottom:8px';
+      box.innerHTML='<div style="max-width:340px;width:100%;background:#12163a;color:#f4efe3;border-radius:18px;padding:22px;box-shadow:0 10px 40px #000a">'
+       +'<div style="font-size:19px;font-weight:700;margin-bottom:6px;text-align:center">Login karo</div>'
+       +'<div style="font-size:13px;opacity:.8;line-height:1.5;margin-bottom:14px;text-align:center">Dono me se koi ek tareeka chuno. Ek baar login karne ke baad dobara nahi poochha jayega.</div>'
+       +'<div id="pxgmsg" style="font-size:12px;color:#ffb4b4;min-height:16px;margin-bottom:6px;text-align:center"></div>'
+       +(hasG?'<button id="pxgbtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#fff;color:#222;font-weight:700;font-size:15px">Continue with Google</button><div style="text-align:center;font-size:12px;opacity:.6;margin:12px 0">ya</div>':'')
+       +'<input id="pxgname" placeholder="Aapka naam" autocomplete="name" style="'+inp+'">'
+       +'<input id="pxgmail" type="email" placeholder="Aapka Gmail" autocomplete="email" style="'+inp+'">'
+       +'<button id="pxgman" style="width:100%;padding:13px;border:0;border-radius:12px;background:#4B47C9;color:#fff;font-weight:700;font-size:15px">Naam + Gmail se continue</button>'
+       +'<button id="pxgskip" style="width:100%;margin-top:8px;background:none;border:0;color:#9aa;font-size:13px">Baad me</button></div>';
       document.body.appendChild(box);
-      box.querySelector('#pxgbtn').onclick=function(){box.querySelector('#pxgmsg').textContent='';PrathamGoogle.signIn()};
-      box.querySelector('#pxgskip').onclick=function(){try{localStorage.setItem('px_gskip',String(Date.now()))}catch(e){}hide()};
+      var g=box.querySelector('#pxgbtn');
+      if(g)g.onclick=function(){msg('');try{PrathamGoogle.signIn()}catch(e){msg('Google login yahan available nahi hai')}};
+      box.querySelector('#pxgman').onclick=manual;
+      box.querySelector('#pxgskip').onclick=function(){try{localStorage.setItem('px_gskip','1')}catch(e){}onDone=null;box.style.display='none'};
     }
     box.style.display='flex';
-    if(msg)box.querySelector('#pxgmsg').textContent=msg;
+    msg(m||'');
   }
-  function hide(){if(box)box.style.display='none'}
+  function manual(){
+    var n=(box.querySelector('#pxgname').value||'').trim(),e=(box.querySelector('#pxgmail').value||'').trim().toLowerCase();
+    if(n.length<2){msg('Apna naam likho');return}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){msg('Sahi Gmail likho');return}
+    var go=A.currentUser?Promise.resolve(A.currentUser):A.signInAnonymously().then(function(r){return r.user});
+    go.then(function(u){
+      try{localStorage.setItem('px_profile',JSON.stringify({name:n,email:e}))}catch(x){}
+      try{u.updateProfile({displayName:n})}catch(x){}
+      try{firebase.database().ref('skillzup/studentData/'+u.uid+'/profile').set({name:n,email:e,mode:'manual'})}catch(x){}
+      hide();
+    }).catch(function(er){msg('Login nahi hua: '+(er&&er.code||er))});
+  }
   window.__pxGoogleResult=function(tok,err){
-    if(!tok){ui('Login nahi hua ('+(err||'cancel')+')'+(/10/.test(err||'')?' - Firebase me SHA-1 add karo':''));return}
+    if(!tok){if(/^silent/.test(err||''))return;ui('Login nahi hua ('+(err||'cancel')+')'+(/10/.test(err||'')?' - Firebase me SHA-1 add karo':''));return}
     var cred=firebase.auth.GoogleAuthProvider.credential(tok),cu=A.currentUser;
-    /* anonymous user hai to Google ko usi uid se jodo (purana data/history same rahe); account pehle se kisi aur uid par hai (naya phone) to seedha sign-in */
     var pr=(cu&&cu.isAnonymous)?cu.linkWithCredential(cred).catch(function(e){
       if(e&&(e.code==='auth/credential-already-in-use'||e.code==='auth/email-already-in-use'))return A.signInWithCredential(e.credential||cred);
       throw e;}):A.signInWithCredential(cred);
-    pr.then(function(){hide();try{if(window.prxCloud)prxCloud.syncNow()}catch(e){}},function(e){ui('Firebase error: '+(e&&e.code||e))});
+    pr.then(function(){try{localStorage.setItem('px_g','1')}catch(x){}hide();try{if(window.prxCloud)prxCloud.syncNow()}catch(e){}},function(e){ui('Firebase error: '+(e&&e.code||e))});
   };
-  window.pxLogin=function(){ui()};
-  window.pxLogout=function(){A.signOut().then(function(){try{PrathamGoogle.signOut()}catch(e){}location.reload()})};
-  window.pxUser=function(){var u=A.currentUser;return isG(u)?{uid:u.uid,email:u.email,name:u.displayName}:null};
+  window.pxLogin=function(cb){ui('',cb)};
+  window.pxLogout=function(){
+    try{localStorage.removeItem('px_profile');localStorage.removeItem('px_g');localStorage.removeItem('px_gskip')}catch(e){}
+    A.signOut().then(function(){try{PrathamGoogle.signOut()}catch(e){}location.reload()});
+  };
   var first=true;
   A.onAuthStateChanged(function(u){
-    if(isG(u)){hide();return}
-    if(!first)return; first=false;
-    var skip=+(localStorage.getItem('px_gskip')||0);
-    if(Date.now()-skip>864e5)setTimeout(function(){if(!isG(A.currentUser))ui()},2500);
+    if(pxProfile()){hide();return}
+    if(!first)return;first=false;
+    var wasG=false,skipped=false;
+    try{wasG=localStorage.getItem('px_g')==='1';skipped=!!localStorage.getItem('px_gskip')}catch(e){}
+    if(wasG&&hasG&&!isG(u)){try{PrathamGoogle.silent()}catch(e){}return}
+    if(!skipped)setTimeout(function(){if(!pxProfile())ui()},2500);
   });
 })();
 </script>

@@ -14,7 +14,7 @@ import com.google.android.gms.common.api.ApiException;
 /** Native Google Sign-In (WebView me Google login block hota hai). JS: window.PrathamGoogle.signIn() */
 public class GoogleBridge {
     static final int REQ = 21;
-    static final String WEB_CLIENT_ID = "950595408263-b7cqdmb5o37v39vinqr79ra5jf80rala.apps.googleusercontent.com";
+    static final String WEB_CLIENT_ID = "950595408263-kcntheh50ghok5hcceqde1t1qv76kb23.apps.googleusercontent.com";
     private final Activity act;
     private final WebView web;
     private final GoogleSignInClient client;
@@ -29,6 +29,17 @@ public class GoogleBridge {
     @JavascriptInterface public void signIn() {
         act.runOnUiThread(() -> client.signOut().addOnCompleteListener(t ->
                 act.startActivityForResult(client.getSignInIntent(), REQ)));
+    }
+
+    /** Pehle Google se login tha to bina screen ke wapas login (session kho jaye tab). */
+    @JavascriptInterface public void silent() {
+        act.runOnUiThread(() -> client.silentSignIn().addOnCompleteListener(t -> {
+            try {
+                GoogleSignInAccount a = t.getResult(ApiException.class);
+                String tk = a.getIdToken();
+                send(tk == null ? "" : tk, tk == null ? "silent no token" : "");
+            } catch (Exception e) { send("", "silent fail"); }
+        }));
     }
 
     @JavascriptInterface public void signOut() { act.runOnUiThread(() -> client.signOut()); }

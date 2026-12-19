@@ -15,15 +15,7 @@
       },
       "oauth_client": [
         {
-          "client_id": "950595408263-7tap7h8ovmnaacqd0s4qnus0rmn4vj0s.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.prathamx.academy",
-            "certificate_hash": "f32460f7d0828de0b658828b91086d18f1eea187"
-          }
-        },
-        {
-          "client_id": "950595408263-b7cqdmb5o37v39vinqr79ra5jf80rala.apps.googleusercontent.com",
+          "client_id": "950595408263-kcntheh50ghok5hcceqde1t1qv76kb23.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -36,7 +28,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "950595408263-b7cqdmb5o37v39vinqr79ra5jf80rala.apps.googleusercontent.com",
+              "client_id": "950595408263-kcntheh50ghok5hcceqde1t1qv76kb23.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
