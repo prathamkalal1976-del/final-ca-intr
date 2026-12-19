@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "950595408263",
+    "firebase_url": "https://ca-by-prathamx-default-rtdb.firebaseio.com",
+    "project_id": "ca-by-prathamx",
+    "storage_bucket": "ca-by-prathamx.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:950595408263:android:ac2f189b0c4ff38eae8322",
+        "android_client_info": {
+          "package_name": "com.prathamx.academy"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "950595408263-kcntheh50ghok5hcceqde1t1qv76kb23.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCd6J2b73-6LCHw2RMs6oLQnHjLs7xgMJw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "950595408263-kcntheh50ghok5hcceqde1t1qv76kb23.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

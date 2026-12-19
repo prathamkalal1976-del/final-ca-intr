@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
+android {
+    namespace 'com.prathamx.academy'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.prathamx.academy"
+        minSdk 24
+        targetSdk 34
+        versionCode 64
+        versionName "6.4"
+        // OTA: GitHub se index.html apne aap (workflow PX_OTA_BASE set karta hai)
+        buildConfigField "String", "OTA_BASE", "\"${System.getenv('PX_OTA_BASE') ?: ''}\""
+    }
+    buildFeatures { buildConfig true }
+    // Fixed signing key (GitHub Secrets / env se). Har build ka SHA-1 same rahega -> Google login chalega.
+    signingConfigs {
+        px {
+            def ks = System.getenv("PX_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("PX_STORE_PASS")
+                keyAlias System.getenv("PX_KEY_ALIAS")
+                keyPassword System.getenv("PX_KEY_PASS")
+            }
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; if (System.getenv("PX_KEYSTORE")) signingConfig signingConfigs.px }
+        debug { if (System.getenv("PX_KEYSTORE")) signingConfig signingConfigs.px }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // index.html ~4MB hai, compress hone do (default). Asset ko no-compress mat karo.
+}
+dependencies { implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+}
