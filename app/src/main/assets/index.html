@@ -1,12 +1,4 @@
-<!DOCTYPE html><html lang="hi"><head><script>(function(){var E=[];
-addEventListener('error',function(e){E.push((e.message||'load fail: '+((e.target||{}).src||'').slice(0,80))+' @'+(e.lineno||''))},true);
-addEventListener('unhandledrejection',function(e){E.push('promise: '+String(e.reason).slice(0,120))});
-function id(n){return n?n.tagName+'#'+n.id+'.'+String(n.className).slice(0,30):'none'}
-setTimeout(function(){var k=0;try{for(var i=0;i<localStorage.length;i++){var a=localStorage.key(i);k+=a.length+localStorage.getItem(a).length}}catch(e){E.push('storage: '+e.message)}
-var c=document.elementFromPoint(innerWidth/2,innerHeight/2),d=document.createElement('div');
-d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;max-height:60%;overflow:auto;z-index:2147483647;background:#000;color:#0f0;font:12px monospace;padding:10px;white-space:pre-wrap;border-radius:8px';
-d.textContent='JAANCH (iska screenshot bhejo, tap se band)\n'+((navigator.userAgent.match(/Chrome\/[\d.]+/)||[''])[0])+'\nstorage KB: '+Math.round(k/1024)+'\nbeech me: '+id(c)+' < '+id(c&&c.parentElement)+'\nerrors: '+(E.slice(0,8).join('\n')||'koi nahi');
-d.onclick=function(){d.remove()};document.documentElement.appendChild(d)},9000)})();</script><link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!DOCTYPE html><html lang="hi"><head><link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <style id="no-refresh">
 html,body{overscroll-behavior:none!important;overscroll-behavior-y:none!important}
 body{overscroll-behavior-y:none!important}
@@ -645,7 +637,7 @@ function fill(){var u=user();if(!u)return view('login');
   var rows=[],bm=L('skillzup_bm_'+u.email,{}),db=L('skillzup_db_'+u.email,{});
   Object.keys(bm).forEach(function(id){(bm[id]||[]).forEach(function(b){rows.push({id:id,t:b.t,n:b.note||'Bookmark',d:0})})});
   Object.keys(db).forEach(function(id){(db[id]||[]).forEach(function(b){rows.push({id:id,t:b.t,n:b.x,d:1})})});
-  rows=rows.filter(function(r){return T[r.id]}).slice(0,6);
+  var T=titles();rows=rows.filter(function(r){return T[r.id]}).slice(0,6);
   $('bmh').innerHTML=rows.map(function(r){return '<button class="bm press'+(r.d?' d':'')+'" data-i="'+esc(r.id)+'"><time>'+Math.floor(r.t/60)+':'+('0'+Math.floor(r.t%60)).slice(-2)+'</time><div>'+esc(r.n)+'<small>'+esc(T[r.id].t)+'</small></div></button>'}).join('')||'<div class="empty">Abhi koi bookmark/doubt nahi.</div>';
   rcal(true);view('home');$('home').scrollTop=0}
 window.prxSync=function(){try{var f=frame('sk');if(f&&f.contentWindow&&f.contentWindow.flushWatch)f.contentWindow.flushWatch()}catch(e){}
